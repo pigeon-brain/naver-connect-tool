@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 import os_install
+import preflight
 class GuardTests(unittest.TestCase):
  def test_sector_guard(self):
   source=Path(__file__).with_name('mtk_unlock.py').read_text(encoding='utf-8-sig')
@@ -38,4 +39,12 @@ class GuardTests(unittest.TestCase):
   calls=self.install_case();self.assertEqual([c[0] for c in calls],['resize-logical-partition','-S','format:f2fs','reboot','--disable-verity','reboot'])
  def test_flash_failure_stops_format(self):self.assertFalse(any(c[0]=='format:f2fs' for c in self.install_case(fail=True)))
  def test_bad_hash_no_device_calls(self):self.assertEqual(self.install_case(wrong_hash=True),[])
+ def test_backup_preflight_handles_missing_driver_service(self):
+  rows=[{'id':r'USB\VID_0E8D&PID_2000\TEST','service':None},
+        {'id':r'USB\VID_0E8D&PID_0003\TEST','service':'WinUSB'}]
+  with patch.object(preflight.sys,'platform','win32'),patch.object(preflight.subprocess,'CREATE_NO_WINDOW',0,create=True),patch('connect.fastboot_path',return_value='fastboot'),patch.object(preflight.subprocess,'run',return_value=SimpleNamespace(stdout=json.dumps(rows))):
+   checks={check.label:check for check in preflight.inspect({'serial':'TEST'},'all')}
+  self.assertFalse(checks['USB 0E8D:2000'].ok)
+  self.assertTrue(checks['USB 0E8D:2000'].blocking)
+  self.assertTrue(checks['USB 0E8D:0003'].ok)
 if __name__=='__main__':unittest.main()

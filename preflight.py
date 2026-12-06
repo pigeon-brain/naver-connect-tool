@@ -69,7 +69,7 @@ def inspect(data,action,install_os=False):
    needed=['0E8D&PID_2000','0E8D&PID_201C'] if action=='fastboot' else ['0E8D&PID_201C','18D1&PID_4EE0'] if action=='os' else ['0E8D&PID_2000','0E8D&PID_0003','0E8D&PID_201C']
    if install_os and '18D1&PID_4EE0' not in needed:needed.append('18D1&PID_4EE0')
    for token in needed:
-    ok=any(token in x.get('id','').upper() and x.get('service','').lower()=='winusb' for x in rows)
+    ok=any(token in (x.get('id') or '').upper() and (x.get('service') or '').lower()=='winusb' for x in rows)
     add('USB '+token.replace('&PID_',':'),ok,'WinUSB 등록을 확인했습니다.' if ok else '해당 모드의 WinUSB 드라이버를 먼저 설치하세요. 연결 이력이 없으면 확인되지 않을 수 있습니다.')
   except (OSError,ValueError,subprocess.TimeoutExpired):add('USB 드라이버 조회',False,'Windows 장치 조회에 실패했습니다. 관리자 권한으로 다시 실행하세요.')
  return checks
