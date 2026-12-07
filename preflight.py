@@ -7,6 +7,22 @@ class Check:
  def as_dict(self):return vars(self)
  def text(self):return ('[정상] ' if self.ok else '[필요] ' if self.blocking else '[안내] ')+self.label+' — '+self.detail
 
+def fastboot_driver_staged(inf_directory):
+ for path in inf_directory.glob('oem*.inf'):
+  try:
+   raw=path.read_bytes()
+  except OSError:
+   continue
+  text=raw.decode('utf-16' if raw.startswith((b'\xff\xfe', b'\xfe\xff')) else 'utf-8',errors='replace').upper()
+  strings=dict(re.findall(r'^\s*(\w+)\s*=\s*"([^"\r\n]*)"',text,re.M))
+  text=re.sub(r'%([A-Z_][A-Z0-9_]*)%',lambda match:strings.get(match[1],match[0]),text)
+  if (re.search(r'USB\\VID_0E8D&PID_201C(?![A-Z0-9_&])',text)
+      and re.search(r'^\s*ADDSERVICE\s*=\s*WINUSB\s*,',text,re.M)
+      and '{F72FE0D4-CBCB-407D-8814-9ED673D0DD6B}' in text):
+   return True
+ return False
+
+
 def inspect(data,action,install_os=False):
  checks=[]
  def add(label,ok,detail,blocking=True):checks.append(Check(label,bool(ok),detail,blocking))
@@ -62,14 +78,23 @@ def inspect(data,action,install_os=False):
   add('GSI 이미지',image.is_file() and image.stat().st_size==2623557632,'검증된 LineageOS-22.2-20260105-VANILLA-EXT4-GSI.img를 선택하세요. 실행 전 SHA-256을 확인합니다.')
   add('순정 vbmeta_a',vbmeta.is_file() and vbmeta.stat().st_size==8388608,'같은 기기에서 백업한 8MiB vbmeta_a를 선택하세요.')
  if action in ('all','unlock','fastboot','os') and sys.platform=='win32':
-  script="Get-PnpDevice | Where-Object InstanceId -Match 'VID_0E8D&PID_(2000|0003|201C)|VID_18D1&PID_4EE0' | ForEach-Object { $s=Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Service -ErrorAction SilentlyContinue; [pscustomobject]@{id=$_.InstanceId;service=$s.Data} } | ConvertTo-Json -Compress"
+  script="Get-PnpDevice | Where-Object InstanceId -Match 'VID_0E8D&PID_(2000|0003|201C)|VID_18D1&PID_4EE0' | ForEach-Object { $s=Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Service -ErrorAction SilentlyContinue; [pscustomobject]@{id=$_.InstanceId;service=$s.Data;present=$_.Present;status=$_.Status} } | ConvertTo-Json -Compress"
   try:
    r=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',script],capture_output=True,text=True,timeout=25,creationflags=subprocess.CREATE_NO_WINDOW)
    rows=json.loads(r.stdout) if r.stdout.strip() else [];rows=rows if isinstance(rows,list) else [rows]
    needed=['0E8D&PID_2000','0E8D&PID_201C'] if action=='fastboot' else ['0E8D&PID_201C','18D1&PID_4EE0'] if action=='os' else ['0E8D&PID_2000','0E8D&PID_0003','0E8D&PID_201C']
    if install_os and '18D1&PID_4EE0' not in needed:needed.append('18D1&PID_4EE0')
    for token in needed:
-    ok=any(token in (x.get('id') or '').upper() and (x.get('service') or '').lower()=='winusb' for x in rows)
+    matches=[row for row in rows if token in (row.get('id') or '').upper()]
+    if token=='0E8D&PID_201C':
+     present=[row for row in matches if row.get('present') is True]
+     if present:
+      ok=all(row.get('status')=='OK' and (row.get('service') or '').lower()=='winusb' for row in present)
+     else:
+      windir=os.environ.get('WINDIR')
+      ok=bool(windir and fastboot_driver_staged(Path(windir)/'INF'))
+    else:
+     ok=any((row.get('service') or '').lower()=='winusb' for row in matches)
     add('USB '+token.replace('&PID_',':'),ok,'WinUSB 등록을 확인했습니다.' if ok else '해당 모드의 WinUSB 드라이버를 먼저 설치하세요. 연결 이력이 없으면 확인되지 않을 수 있습니다.')
   except (OSError,ValueError,subprocess.TimeoutExpired):add('USB 드라이버 조회',False,'Windows 장치 조회에 실패했습니다. 관리자 권한으로 다시 실행하세요.')
  return checks

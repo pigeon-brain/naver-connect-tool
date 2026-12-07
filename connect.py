@@ -228,7 +228,7 @@ def report_fastboot(executable, serial, *, mode_only=False):
         print(json.dumps({"is-userspace": mode, **values}, indent=2, ensure_ascii=False))
 
 
-def usb_status():
+def usb_driver_rows():
     if sys.platform != "win32":
         raise ValueError("USB 드라이버 조회는 Windows에서 지원합니다.")
     patterns = "|".join(USB_MODES)
@@ -245,12 +245,34 @@ def usb_status():
     if result.returncode:
         raise RuntimeError("Windows USB 상태 조회 실패")
     if not result.stdout.strip():
-        progress("지원 USB 모드 연결 안 됨")
-        return
+        return []
     rows = json.loads(result.stdout)
-    for row in rows if isinstance(rows, list) else [rows]:
+    return rows if isinstance(rows, list) else [rows]
+
+
+def usb_status():
+    rows = usb_driver_rows()
+    if not rows:
+        progress("지원 USB 모드 연결 안 됨")
+    for row in rows:
         mode = next(label for token, label in USB_MODES.items() if token in row["Id"].upper())
         progress(f"{mode} / {row['Status']} / {row['Driver'] or '드라이버 서비스 확인 불가'}")
+
+
+def fastboot_timeout_detail():
+    if sys.platform != "win32":
+        return "Fastboot 응답 시간 초과."
+    try:
+        rows = usb_driver_rows()
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        return "Fastboot 응답 시간 초과. Windows USB 상태 조회에도 실패했습니다."
+
+    fastboot_rows = [row for row in rows if "VID_0E8D&PID_201C" in (row.get("Id") or "").upper()]
+    if not fastboot_rows:
+        return "Fastboot 응답 시간 초과. 현재 Windows에서 USB 0E8D:201C가 보이지 않습니다. USB 연결과 Fastboot 진입 상태를 확인하세요."
+    if any(row.get("Status") != "OK" or (row.get("Driver") or "").casefold() != "winusb" for row in fastboot_rows):
+        return "Windows에서 USB 0E8D:201C를 감지했지만 WinUSB 드라이버가 정상 연결되지 않았습니다. 201C용 드라이버를 확인하세요."
+    return "Windows에서 USB 0E8D:201C와 WinUSB를 확인했지만 Fastboot 목록은 비어 있습니다. 201C 드라이버의 Android 인터페이스 등록과 Platform-Tools를 확인하세요."
 
 
 def wait_reply(endpoint, usb_core, timeout, *, ignore_ready=False):
@@ -307,12 +329,17 @@ def request_fastboot(device, usb_core, usb_util):
 
 
 def enter_fastboot(executable, serial, libusb, timeout):
+    existing = list_fastboot(executable)
+    if existing:
+        if existing != [serial]:
+            raise RuntimeError("연결된 Fastboot 기기가 지정한 시리얼과 일치하지 않습니다.")
+        report_fastboot(executable, serial, mode_only=True)
+        return
+
     import usb.backend.libusb1
     import usb.core
     import usb.util
 
-    if list_fastboot(executable):
-        raise RuntimeError("연결된 Fastboot 기기를 분리한 뒤 시도하세요.")
     dll = libusb or (LIBUSB_LOCAL if LIBUSB_LOCAL.is_file() else None)
     backend = (usb.backend.libusb1.get_backend(find_library=lambda _: str(dll.resolve(strict=True)))
                if dll else usb.backend.libusb1.get_backend())
@@ -341,7 +368,7 @@ def enter_fastboot(executable, serial, libusb, timeout):
             report_fastboot(executable, serial, mode_only=True)
             return
         time.sleep(0.5)
-    raise TimeoutError("Fastboot 재연결 시간 초과. USB 드라이버 상태를 확인하세요.")
+    raise TimeoutError(fastboot_timeout_detail())
 
 
 def serial_argument(value):

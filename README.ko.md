@@ -60,6 +60,10 @@ Fastboot 계열에는 Android 장치 인터페이스 GUID가 필요합니다. �
 
 지원 이미지는 [MisterZtr의 LineageOS GSI](https://github.com/MisterZtr/LineageOS_gsi/releases/tag/v2026.01.05-lineage22.2)의 `LineageOS-22.2-20260105-VANILLA-EXT4-GSI.img`(2,623,557,632바이트)입니다. 등록된 SHA-256과 일치하는 이미지를 사용합니다.
 
+### Fastboot 201C 연결 확인
+
+WinUSB와 Android 인터페이스가 포함된 201C 드라이버를 Windows에 미리 등록하면 이 모드의 연결 이력이 없어도 준비 검사를 통과합니다. 이미 지정한 기기 한 대가 Fastboot에 잡혀 있다면 현재 연결을 확인합니다. 시간 초과 시 Windows의 201C 감지 여부와 WinUSB 상태가 표시됩니다.
+
 ## ADB 연결과 앱 설치
 
 **ADB 기기 검색**으로 연결 주소·페어링 주소·시리얼을 찾고, 무선 디버깅의 6자리 코드를 입력해 **무선 페어링 및 연결**을 누릅니다. 여러 기기가 연결된 경우 대상을 선택합니다.

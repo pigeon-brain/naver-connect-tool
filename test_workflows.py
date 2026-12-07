@@ -2,6 +2,7 @@ import ast,contextlib,io,json,tempfile,unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+import connect
 import os_install
 import preflight
 class GuardTests(unittest.TestCase):
@@ -47,4 +48,37 @@ class GuardTests(unittest.TestCase):
   self.assertFalse(checks['USB 0E8D:2000'].ok)
   self.assertTrue(checks['USB 0E8D:2000'].blocking)
   self.assertTrue(checks['USB 0E8D:0003'].ok)
+ def test_201c_preflight_uses_staged_driver_until_device_is_present(self):
+  row={'id':r'USB\VID_0E8D&PID_201C\TEST','service':None,'present':False}
+  with tempfile.TemporaryDirectory() as directory:
+   inf=Path(directory)/'INF'
+   inf.mkdir()
+   package=inf/'oem1.inf'
+   driver='AddService=WinUSB,0x00000002,Install\nDeviceID="VID_0E8D&PID_201C"\nD=Install,USB\\%DeviceID%\n'
+   for guid,present,expected in [
+       ('',False,False),
+       ('{F72FE0D4-CBCB-407D-8814-9ED673D0DD6B}',False,True),
+       ('{F72FE0D4-CBCB-407D-8814-9ED673D0DD6B}',True,False)]:
+    with self.subTest(guid=guid,present=present):
+     package.write_text(driver+guid,encoding='utf-16')
+     row['present']=present
+     with patch.dict('os.environ',{'WINDIR':directory}),patch.object(preflight.sys,'platform','win32'),patch.object(preflight.subprocess,'CREATE_NO_WINDOW',0,create=True),patch('connect.fastboot_path',return_value='fastboot'),patch.object(preflight.subprocess,'run',return_value=SimpleNamespace(stdout=json.dumps(row))):
+      checks={check.label:check for check in preflight.inspect({'serial':'TEST'},'all')}
+     self.assertEqual(checks['USB 0E8D:201C'].ok,expected)
+ def test_existing_fastboot_does_not_send_a_transition(self):
+  with patch.object(connect,'list_fastboot',return_value=['TEST']),patch.object(connect,'report_fastboot') as verify,patch.object(connect,'request_fastboot') as transition:
+   connect.enter_fastboot('fastboot','TEST',None,1)
+   verify.assert_called_once_with('fastboot','TEST',mode_only=True)
+   with self.assertRaises(RuntimeError):
+    connect.enter_fastboot('fastboot','OTHER',None,1)
+   transition.assert_not_called()
+ def test_fastboot_timeout_distinguishes_windows_and_driver_states(self):
+  device_id=r'USB\VID_0E8D&PID_201C\TEST'
+  cases=[
+      ([], '보이지 않습니다'),
+      ([{'Id':device_id,'Driver':None,'Status':'Error'}], '정상 연결되지 않았습니다'),
+      ([{'Id':device_id,'Driver':'WinUSB','Status':'OK'}], '목록은 비어 있습니다')]
+  for rows,expected in cases:
+   with self.subTest(expected=expected),patch.object(connect.sys,'platform','win32'),patch.object(connect,'usb_driver_rows',return_value=rows):
+    self.assertIn(expected,connect.fastboot_timeout_detail())
 if __name__=='__main__':unittest.main()
