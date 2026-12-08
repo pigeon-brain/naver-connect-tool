@@ -56,6 +56,8 @@ Fastboot requires the Android device-interface GUID. Launchers prefer `.venv`. S
 6. Follow the power-reconnection prompt and confirm Fastboot detection.
 7. With OS installation selected, the tool checks serial, slot, fastbootd and snapshot state, then processes `system_a`, `userdata` and `vbmeta_a` in order.
 
+The installer checks the current `super` size against the stock backup. When `system_a` is smaller than the image, Fastbootd checks the current free extents and group limit as part of allocation. A failed allocation or size readback stops the workflow before flashing the image or formatting user data.
+
 **OS installation erases user data.** Use Preloader, vbmeta and backups from the same device. Follow the prompts for cables, power, UAC approval, Android setup and debugging authorization.
 
 The supported image is `LineageOS-22.2-20260105-VANILLA-EXT4-GSI.img` (2,623,557,632 bytes) from [MisterZtr's LineageOS GSI](https://github.com/MisterZtr/LineageOS_gsi/releases/tag/v2026.01.05-lineage22.2). Its SHA-256 must match the tool's allowlist.

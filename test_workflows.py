@@ -18,22 +18,29 @@ class GuardTests(unittest.TestCase):
   with self.assertRaises(RuntimeError):guard(**valid)
   for k,v in [('addr',0),('length',8388608),('parttype','rpmb'),('filename','bad.bin'),('wdata',b'bad')]:
    with self.subTest(k=k),self.assertRaises(RuntimeError):scope['factory']()(**dict(valid,**{k:v}))
- def install_case(self,fail=False,wrong_hash=False,system_size=1679482880):
+ def install_case(self,fail=False,wrong_hash=False,system_size=2048,resize_denied=False,resize_readback=4096,bad_super=False):
   with tempfile.TemporaryDirectory() as directory:
-   root=Path(directory);(root/'user.bin').write_bytes(b'V'*512);(root/'vbmeta.bin').write_bytes(b'V'*512);(root/'system.img').write_bytes(b'S'*512)
-   (root/'session-status.json').write_text(json.dumps({'partitions':[{'name':'vbmeta_a','sector':0,'sectors':1}]}))
+   root=Path(directory);(root/'user.bin').write_bytes(b'V'*512);(root/'vbmeta.bin').write_bytes(b'V'*512);(root/'system.img').write_bytes(b'S'*4096)
+   (root/'session-status.json').write_text(json.dumps({'partitions':[{'name':'vbmeta_a','sector':0,'sectors':1},{'name':'super','sector':8,'sectors':18874368}]}))
    args=SimpleNamespace(backup_dir=root,image=root/'system.img',vbmeta=root/'vbmeta.bin',erase_userdata=True,serial='TEST',fastboot=None)
    calls=[];mode=['yes'];size=[hex(system_size)]
-   def variable(fb,serial,name):return {'unlocked':'yes','current-slot':'a','is-userspace':mode[0],'snapshot-update-status':'none','is-logical:system_a':'yes','partition-size:system_a':size[0],'partition-size:super':'0x240000000'}[name]
+   def variable(fb,serial,name):return {'unlocked':'yes','current-slot':'a','is-userspace':mode[0],'snapshot-update-status':'none','is-logical:system_a':'yes','partition-size:system_a':size[0],'partition-size:super':'0x200000000' if bad_super else '0x240000000'}[name]
    def execute(cmd,**kwargs):
     action=cmd[3:];calls.append(action)
-    if action[0]=='resize-logical-partition':size[0]=hex(512)
+    if action[0]=='resize-logical-partition':
+     self.assertEqual(action,['resize-logical-partition','system_a','4096'])
+     if resize_denied:return SimpleNamespace(returncode=1,stdout='',stderr='Not enough space to resize partition')
+     size[0]=hex(resize_readback)
     if action==['reboot','bootloader']:mode[0]='no'
     failed=fail and 'system_a' in action and 'flash' in action
     return SimpleNamespace(returncode=1 if failed else 0,stdout='',stderr='FAIL' if failed else 'OKAY')
-   with patch.object(os_install,'__file__',str(root/'os_install.py')),patch.object(os_install,'IMAGE_SIZE',512),patch.object(os_install,'sha',return_value='bad' if wrong_hash else os_install.IMAGE_HASH),patch.object(os_install,'load_stock_records',return_value={}),patch.object(os_install,'verify_entries'),patch.object(os_install,'fastboot_path',return_value='fastboot'),patch.object(os_install,'list_fastboot',return_value=['TEST']),patch.object(os_install,'getvar',side_effect=variable),patch.object(os_install.subprocess,'run',side_effect=execute),contextlib.redirect_stdout(io.StringIO()):
-    if system_size!=os_install.STOCK_SYSTEM_A_SIZE:
-     with self.assertRaisesRegex(ValueError, r'system_a.*1,479,482,880.*-200,000,000'):os_install.run_install(args)
+   with patch.object(os_install,'__file__',str(root/'os_install.py')),patch.object(os_install,'IMAGE_SIZE',4096),patch.object(os_install,'sha',return_value='bad' if wrong_hash else os_install.IMAGE_HASH),patch.object(os_install,'load_stock_records',return_value={}),patch.object(os_install,'verify_entries'),patch.object(os_install,'fastboot_path',return_value='fastboot'),patch.object(os_install,'list_fastboot',return_value=['TEST']),patch.object(os_install,'getvar',side_effect=variable),patch.object(os_install.subprocess,'run',side_effect=execute),contextlib.redirect_stdout(io.StringIO()):
+    if resize_denied:
+     with self.assertRaisesRegex(RuntimeError,'Fastbootd.*공간'):os_install.run_install(args)
+    elif resize_readback!=4096:
+     with self.assertRaisesRegex(RuntimeError,'리사이즈 검증 실패'):os_install.run_install(args)
+    elif bad_super:
+     with self.assertRaisesRegex(ValueError,'super 크기가 순정 백업과 다릅니다'):os_install.run_install(args)
     elif fail or wrong_hash:
      with self.assertRaises((RuntimeError,ValueError)):os_install.run_install(args)
     else:os_install.run_install(args)
@@ -42,8 +49,19 @@ class GuardTests(unittest.TestCase):
   calls=self.install_case();self.assertEqual([c[0] for c in calls],['resize-logical-partition','-S','format:f2fs','reboot','--disable-verity','reboot'])
  def test_flash_failure_stops_format(self):self.assertFalse(any(c[0]=='format:f2fs' for c in self.install_case(fail=True)))
  def test_bad_hash_no_device_calls(self):self.assertEqual(self.install_case(wrong_hash=True),[])
- def test_nonstandard_system_size_does_not_write(self):
-  self.assertEqual(self.install_case(system_size=1479482880),[])
+ def test_smaller_system_partition_can_be_grown(self):
+  calls=self.install_case(system_size=1536)
+  self.assertEqual([c[0] for c in calls[:2]],['resize-logical-partition','-S'])
+ def test_existing_room_skips_resize(self):
+  for size in (4096,8192):
+   with self.subTest(size=size):
+    self.assertEqual(self.install_case(system_size=size)[0][0],'-S')
+ def test_allocator_space_error_stops_before_flashing(self):
+  self.assertEqual(self.install_case(resize_denied=True),[['resize-logical-partition','system_a','4096']])
+ def test_wrong_resize_readback_stops_before_flashing(self):
+  self.assertEqual(self.install_case(resize_readback=2048),[['resize-logical-partition','system_a','4096']])
+ def test_super_size_must_match_backup(self):
+  self.assertEqual(self.install_case(bad_super=True),[])
  def test_backup_preflight_handles_missing_driver_service(self):
   rows=[{'id':r'USB\VID_0E8D&PID_2000\TEST','service':None},
         {'id':r'USB\VID_0E8D&PID_0003\TEST','service':'WinUSB','status':'OK'}]

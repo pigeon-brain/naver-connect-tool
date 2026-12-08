@@ -4,8 +4,6 @@ from pathlib import Path
 from connect import fastboot_path,load_stock_records,verify_entries,getvar,list_fastboot
 IMAGE_HASH='ad4d00d5b865c35964033c7ac8aaf e74c67a1921b7fcd3f9491df643ac17fd8f'.replace(' ','')
 IMAGE_SIZE=2623557632
-STOCK_SYSTEM_A_SIZE=1679482880
-STOCK_SUPER_SIZE=9663676416
 
 def sha(path):
  h=hashlib.sha256()
@@ -20,6 +18,10 @@ def run_install(args):
  if image.stat().st_size!=IMAGE_SIZE or sha(image)!=IMAGE_HASH:raise ValueError('Unverified GSI image')
  records=load_stock_records(backup);verify_entries(backup,records)
  status=json.loads((backup/'session-status.json').read_text(encoding='utf-8-sig'))
+ super_entries=[p for p in status['partitions'] if p['name']=='super']
+ if len(super_entries)!=1 or type(super_entries[0].get('sectors')) is not int or super_entries[0]['sectors']<=0:
+  raise ValueError('순정 백업에서 super 크기를 확인할 수 없습니다.')
+ backed_up_super_size=super_entries[0]['sectors']*512
  part=next(p for p in status['partitions'] if p['name']=='vbmeta_a')
  with (backup/'user.bin').open('rb') as f:
   f.seek(part['sector']*512);original=f.read(part['sectors']*512)
@@ -33,10 +35,21 @@ def run_install(args):
   proc=subprocess.run([str(fb),'-s',args.serial,*cmd],capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=timeout)
   with (out/'commands.log').open('a',encoding='utf-8') as f:f.write(json.dumps(list(cmd))+'\n'+proc.stdout+proc.stderr+'\n')
   print(proc.stdout+proc.stderr,flush=True)
-  if proc.returncode:raise RuntimeError('Fastboot command failed; subsequent writes stopped')
+  if proc.returncode:
+   if cmd[0]=='resize-logical-partition' and 'not enough space' in (proc.stdout+proc.stderr).casefold():
+    raise RuntimeError('Fastbootd가 system_a 확장에 필요한 공간을 할당하지 못했습니다. 이미지 쓰기와 사용자 데이터 포맷을 중단했습니다.')
+   raise RuntimeError('Fastboot command failed; subsequent writes stopped')
  def require(name,value):
   actual=getvar(fb,args.serial,name)
   if actual!=value:raise ValueError(f'{name}: expected {value}, got {actual}')
+ def partition_size(name):
+  value=getvar(fb,args.serial,'partition-size:'+name)
+  if not isinstance(value,str) or re.fullmatch(r'0x[0-9a-f]+',value,re.IGNORECASE) is None:
+   raise ValueError(f'{name}: Fastboot에서 크기를 읽지 못해 중단했습니다.')
+  size=int(value,16)
+  if size<=0 or size%512:
+   raise ValueError(f'{name}: Fastboot가 유효하지 않은 크기를 반환했습니다.')
+  return size
  def connected():
   if list_fastboot(fb)!=[args.serial]:raise ValueError('Expected exactly the selected device')
  def wait_mode(userspace):
@@ -52,17 +65,23 @@ def run_install(args):
    save('entering-fastbootd');run('reboot','fastboot',timeout=120);wait_mode('yes')
   elif mode!='yes':raise ValueError('Unknown boot mode')
   connected();require('unlocked','yes');require('current-slot','a');require('is-userspace','yes');require('snapshot-update-status','none');require('is-logical:system_a','yes')
-  for partition,expected in (('system_a',STOCK_SYSTEM_A_SIZE),('super',STOCK_SUPER_SIZE)):
-   value=getvar(fb,args.serial,'partition-size:'+partition)
-   try:
-    actual=int(value,16)
-   except (TypeError,ValueError):
-    raise ValueError(f'{partition}: Fastboot에서 크기를 읽지 못해 중단했습니다.') from None
-   state['partition_size_'+partition]=actual
-   if actual!=expected:
-    raise ValueError(f'{partition} 크기 불일치. 확인된 순정 {expected:,}바이트, 현재 {actual:,}바이트, 차이 {actual-expected:+,}바이트. 리사이즈와 이미지 쓰기를 시작하지 않았습니다.')
-  save('resizing-system');run('resize-logical-partition','system_a',str(IMAGE_SIZE))
-  if int(getvar(fb,args.serial,'partition-size:system_a'),16)!=IMAGE_SIZE:raise RuntimeError('Resize readback mismatch')
+  super_size=partition_size('super')
+  current_size=partition_size('system_a')
+  state.update(partition_size_super=super_size,partition_size_system_a=current_size,
+               system_a_growth_bytes=max(0,IMAGE_SIZE-current_size))
+  if super_size!=backed_up_super_size:
+   raise ValueError(f'super 크기가 순정 백업과 다릅니다. 백업 {backed_up_super_size:,}바이트, 기기 {super_size:,}바이트.')
+  if current_size>=super_size or IMAGE_SIZE>=super_size:
+   raise ValueError('super 크기로 system_a 또는 설치 이미지를 수용할 수 없습니다.')
+  if current_size<IMAGE_SIZE:
+   print(f'system_a {current_size:,}바이트 → {IMAGE_SIZE:,}바이트. Fastbootd에 {IMAGE_SIZE-current_size:,}바이트 추가 할당을 요청합니다.',flush=True)
+   save('resizing-system')
+   # Fastbootd checks the current group quota and free extents before writing its metadata.
+   run('resize-logical-partition','system_a',str(IMAGE_SIZE))
+   readback=partition_size('system_a')
+   if readback!=IMAGE_SIZE:
+    raise RuntimeError(f'system_a 리사이즈 검증 실패. 요청 {IMAGE_SIZE:,}바이트, 실제 {readback:,}바이트.')
+   state['partition_size_system_a_after_resize']=readback
   save('flashing-system');run('-S','128M','flash','system_a',str(image),timeout=1800)
   save('formatting-userdata');run('format:f2fs','userdata',timeout=180)
   save('entering-bootloader');run('reboot','bootloader',timeout=120);wait_mode('no')
