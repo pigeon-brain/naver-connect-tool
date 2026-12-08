@@ -1,0 +1,10 @@
+{
+  "version": "1.5.1-connect-win10-x64",
+  "sha256": "b5470ef391c6340999f0f627e907476c336d705f586385487629626277ea932f",
+  "source_sha256": "746547aaf927cae44c75512d763941805928427f4ba4df3dbb40c3f7f561821e",
+  "source_url": "https://github.com/pbatard/libwdi/archive/refs/tags/v1.5.1.zip",
+  "build_recipe": "scripts/build-driver-helper.ps1",
+  "platform": "Windows 10/11 x64",
+  "kernel_driver": "Windows in-box WinUSB",
+  "authenticode_signed": false
+}

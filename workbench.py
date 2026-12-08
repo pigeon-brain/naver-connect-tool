@@ -111,8 +111,10 @@ class Workbench:
   for b in self.buttons+self.android.buttons:b.state(['disabled'])
   def worker():
    try:
-    from preflight import inspect
+    from preflight import inspect,prepare_usb
     checks=inspect(data,action,install);self.show_checks(checks)
+    if prepare_usb(checks,data['serial'],self.messages.put):
+     checks=inspect(data,action,install);self.show_checks(checks)
     if any(not c.ok and c.blocking for c in checks):raise RuntimeError('준비 상태 탭의 필요한 항목을 해결한 뒤 다시 실행하세요. 기기 작업은 시작하지 않았습니다.')
     jobs=[]
     if action=='verify':jobs.append(('connect.py',['verify',data['backup']]))

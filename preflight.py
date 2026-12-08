@@ -7,28 +7,19 @@ class Check:
  def as_dict(self):return vars(self)
  def text(self):return ('[정상] ' if self.ok else '[필요] ' if self.blocking else '[안내] ')+self.label+' — '+self.detail
 
-ANDROID_USB_GUID='{F72FE0D4-CBCB-407D-8814-9ED673D0DD6B}'
-FASTBOOT_USB={'0E8D&PID_201C','18D1&PID_4EE0'}
-
-
-def staged_usb_modes(inf_directory, needed):
- staged=set()
- for path in inf_directory.glob('oem*.inf'):
-  try:
-   raw=path.read_bytes()
-  except OSError:
-   continue
-  text=raw.decode('utf-16' if raw.startswith((b'\xff\xfe', b'\xfe\xff')) else 'utf-8',errors='replace').upper()
-  strings=dict(re.findall(r'^\s*(\w+)\s*=\s*"([^"\r\n]*)"',text,re.M))
-  text=re.sub(r'%([A-Z_][A-Z0-9_]*)%',lambda match:strings.get(match[1],match[0]),text)
-  if not re.search(r'^\s*ADDSERVICE\s*=\s*WINUSB\s*,',text,re.M):
-   continue
-  for token in needed:
-   if token in FASTBOOT_USB and ANDROID_USB_GUID not in text:
-    continue
-   if re.search(r'USB\\VID_'+token+r'(?![A-Z0-9_&])',text):
-    staged.add(token)
- return staged
+def prepare_usb(checks,serial,emit):
+ from driver_status import MODES
+ modes=[mode for mode in MODES if any(not check.ok and check.label=='USB '+mode for check in checks)]
+ if not modes:return False
+ emit('USB 드라이버 설치를 시작합니다. Windows 관리자 승인 창에서 허용하세요.')
+ command=['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',
+          str(BASE/'scripts/drivers.ps1'),'-DeviceSerial',serial,'-ModeList',','.join(modes)]
+ with subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,
+                       encoding='utf-8-sig',errors='replace',cwd=BASE,
+                       creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)) as process:
+  for line in process.stdout:emit(line.rstrip())
+  if process.wait():raise RuntimeError('USB 드라이버 설치가 취소되었거나 실패했습니다. 기기 작업은 시작하지 않았습니다.')
+ return True
 
 
 def inspect(data,action,install_os=False):
@@ -86,30 +77,17 @@ def inspect(data,action,install_os=False):
   add('GSI 이미지',image.is_file() and image.stat().st_size==2623557632,'검증된 LineageOS-22.2-20260105-VANILLA-EXT4-GSI.img를 선택하세요. 실행 전 SHA-256을 확인합니다.')
   add('순정 vbmeta_a',vbmeta.is_file() and vbmeta.stat().st_size==8388608,'같은 기기에서 백업한 8MiB vbmeta_a를 선택하세요.')
  if action in ('all','unlock','fastboot','os') and sys.platform=='win32':
-  script=r'''[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
-Get-PnpDevice -PresentOnly -ErrorAction Stop | Where-Object InstanceId -Match '^USB\\VID_(0E8D&PID_(2000|0003|201C)|18D1&PID_4EE0)\\' | ForEach-Object {
- $service=Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Service -ErrorAction SilentlyContinue
- $parameters=Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Enum\'+$_.InstanceId+'\Device Parameters') -ErrorAction SilentlyContinue
- [pscustomobject]@{id=$_.InstanceId;service=$service.Data;status=$_.Status;guids=@($parameters.DeviceInterfaceGUIDs)}
-} | ConvertTo-Json -Compress'''
   try:
-   r=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',script],capture_output=True,text=True,encoding='utf-8-sig',errors='replace',timeout=25,creationflags=subprocess.CREATE_NO_WINDOW)
-   if r.returncode:raise RuntimeError('Windows USB driver query failed')
-   rows=json.loads(r.stdout) if r.stdout.strip() else [];rows=rows if isinstance(rows,list) else [rows]
-   needed=['0E8D&PID_2000','0E8D&PID_201C'] if action=='fastboot' else ['0E8D&PID_201C','18D1&PID_4EE0'] if action=='os' else ['0E8D&PID_2000','0E8D&PID_0003','0E8D&PID_201C']
-   if install_os and '18D1&PID_4EE0' not in needed:needed.append('18D1&PID_4EE0')
-   windir=os.environ.get('WINDIR')
-   staged=staged_usb_modes(Path(windir)/'INF',needed) if windir else set()
+   from driver_status import inspect_drivers
+   states=inspect_drivers()
+   needed=['0E8D:2000','0E8D:201C'] if action=='fastboot' else ['0E8D:201C','18D1:4EE0'] if action=='os' else ['0E8D:2000','0E8D:0003','0E8D:201C']
+   if install_os and '18D1:4EE0' not in needed:needed.append('18D1:4EE0')
    for token in needed:
-    present=[row for row in rows if (row.get('id') or '').upper().startswith('USB\\VID_'+token+'\\')]
-    if present:
-     ok=all(row.get('status')=='OK' and (row.get('service') or '').casefold()=='winusb'
-            and (token not in FASTBOOT_USB or ANDROID_USB_GUID in {str(guid).upper() for guid in (row.get('guids') or [])})
-            for row in present)
-     detail='연결된 기기의 WinUSB 드라이버를 확인했습니다.' if ok else 'USB 장치는 감지됐지만 이 모드의 WinUSB 또는 Android 인터페이스 연결이 올바르지 않습니다.'
+    state=states[token]
+    if state['present']:
+     detail='연결된 기기의 WinUSB 드라이버를 확인했습니다.' if state['ok'] else 'USB 장치는 감지됐지만 이 모드의 WinUSB 또는 Android 인터페이스 연결이 올바르지 않습니다.'
     else:
-     ok=token in staged
-     detail='WinUSB 패키지 등록됨. 실제 USB 연결 대기 중입니다.' if ok else '등록된 WinUSB 패키지가 없습니다. 이 USB 모드의 드라이버를 준비하세요.'
-    add('USB '+token.replace('&PID_',':'),ok,detail)
+     detail='WinUSB 패키지 등록됨. 실제 USB 연결 대기 중입니다.' if state['ok'] else 'WinUSB 패키지가 없습니다. 작업을 시작하면 관리자 승인 후 설치합니다.'
+    add('USB '+token,state['ok'],detail)
   except (OSError,ValueError,RuntimeError,subprocess.TimeoutExpired):add('USB 드라이버 조회',False,'Windows 장치 조회에 실패했습니다. 관리자 권한으로 다시 실행하세요.')
  return checks

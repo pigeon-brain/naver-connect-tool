@@ -10,6 +10,7 @@ vendor/
 *.apk
 *.7z
 *.zip
+!drivers/libwdi-helper/libwdi-1.5.1-source.zip
 *.pem
 *.key
 *.p12

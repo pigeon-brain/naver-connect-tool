@@ -14,6 +14,12 @@ PATTERNS=[
 ]
 def inspect(name,data):
  p=PurePosixPath(name)
+ driver_artifacts={
+  'drivers/libwdi-helper/wdi-simple.exe':'b5470ef391c6340999f0f627e907476c336d705f586385487629626277ea932f',
+  'drivers/libwdi-helper/libwdi-1.5.1-source.zip':'746547aaf927cae44c75512d763941805928427f4ba4df3dbb40c3f7f561821e',
+ }
+ if name in driver_artifacts:
+  return None if hashlib.sha256(data).hexdigest()==driver_artifacts[name] else 'Driver artifact checksum mismatch: '+name
  if p.suffix.lower() in FORBIDDEN or any(x in {'logs','backups','build'} for x in p.parts):return 'Excluded asset: '+name
  if len(data)>2*1024*1024:return 'Unexpected large file: '+name
  # This exact screenshot was visually reviewed for private information.

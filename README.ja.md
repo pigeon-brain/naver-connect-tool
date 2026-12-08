@@ -35,7 +35,7 @@ powershell -ExecutionPolicy Bypass -File scripts/setup.ps1 -WithDeviceTools
 - **Connect.cmd**：実機操作画面を開きます。
 - **Connect.cmd --cli**：USB、Fastboot、バックアップ検証メニューを開きます。
 
-次の各モード用にWinUSBを別途インストールします。
+Windows 10/11 x64で **Connect.cmd** から作業を開始すると、不足しているWinUSBドライバーを管理者の承認後にインストールして再確認します。
 
 | モード | USB ID |
 | --- | --- |
@@ -99,6 +99,6 @@ python scripts/check_public_tree.py
 
 ## 配布
 
-ソースと起動スクリプトを[GPL-3.0](LICENSE)で配布します。APK、ファームウェア、フォント、USBドライバー、検証マニフェストは利用権限のあるものを別途用意してください。
+ソースと起動スクリプトを[GPL-3.0](LICENSE)で配布します。APK、ファームウェア、フォント、検証マニフェストは利用権限のあるものを別途用意してください。
 
 個人開発のプロジェクトです。[CONTRIBUTING.md](CONTRIBUTING.md)、[SECURITY.md](SECURITY.md)、[THIRD_PARTY.md](THIRD_PARTY.md)も参照してください。

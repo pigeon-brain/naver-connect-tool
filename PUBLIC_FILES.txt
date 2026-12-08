@@ -37,3 +37,15 @@ test_workflows.py
 verification.json
 workbench.py
 docs/screenshot.png
+driver_status.py
+test_driver_status.py
+scripts/drivers.ps1
+scripts/test_drivers.ps1
+scripts/build-driver-helper.ps1
+drivers/connect-winusb.inf.in
+drivers/libwdi-helper/wdi-simple.exe
+drivers/libwdi-helper/libwdi-1.5.1-source.zip
+drivers/libwdi-helper/manifest.json
+drivers/libwdi-helper/README.md
+drivers/libwdi-helper/COPYING
+drivers/libwdi-helper/COPYING-LGPL

@@ -35,7 +35,7 @@ powershell -ExecutionPolicy Bypass -File scripts/setup.ps1 -WithDeviceTools
 - **Connect.cmd**: 실기기 작업 화면을 엽니다.
 - **Connect.cmd --cli**: USB 조회, Fastboot, 백업 검증 메뉴를 엽니다.
 
-실기기 작업에는 아래 모드별 WinUSB 드라이버를 별도로 설치합니다.
+Windows 10/11 x64에서 **Connect.cmd**로 실기기 작업을 시작하면 아래 모드 중 필요한 WinUSB 드라이버를 설치합니다. 관리자 승인 창에서 **예**를 누르면 설치 후 자동으로 다시 검사합니다. 이미 준비된 드라이버는 재사용합니다.
 
 | 모드 | USB ID |
 | --- | --- |
@@ -105,6 +105,6 @@ python scripts/check_public_tree.py
 
 ## 배포
 
-소스와 실행 스크립트를 [GPL-3.0](LICENSE)으로 배포합니다. APK, 펌웨어, 글꼴, USB 드라이버와 검증 매니페스트는 사용 권한이 있는 파일을 별도로 준비하세요.
+소스와 실행 스크립트를 [GPL-3.0](LICENSE)으로 배포합니다. WinUSB 설치 도구의 소스와 라이선스는 [드라이버 문서](drivers/libwdi-helper/README.md)에 있습니다. APK, 펌웨어, 글꼴 및 검증 매니페스트는 사용 권한이 있는 파일을 별도로 준비하세요.
 
 개인 개발 프로젝트입니다. 기여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md), 보안 안내는 [SECURITY.md](SECURITY.md), 외부 코드 출처는 [THIRD_PARTY.md](THIRD_PARTY.md)에 있습니다.

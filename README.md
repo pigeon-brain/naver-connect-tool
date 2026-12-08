@@ -35,7 +35,7 @@ powershell -ExecutionPolicy Bypass -File scripts/setup.ps1 -WithDeviceTools
 - **Connect.cmd** opens the device-operation interface.
 - **Connect.cmd --cli** opens USB, Fastboot and backup-verification menus.
 
-Install WinUSB drivers separately for these modes:
+On Windows 10/11 x64, start the device workflow in **Connect.cmd**. The tool installs any required missing WinUSB drivers after administrator approval, then reruns its checks.
 
 | Mode | USB ID |
 | --- | --- |
@@ -99,6 +99,6 @@ python scripts/check_public_tree.py
 
 ## Distribution
 
-Source and launch scripts use [GPL-3.0](LICENSE). Supply authorized APKs, firmware, fonts, USB drivers and verification manifests separately.
+Source and launch scripts use [GPL-3.0](LICENSE). See the [WinUSB helper source and license](drivers/libwdi-helper/README.md). Supply authorized APKs, firmware, fonts and verification manifests separately.
 
 An independently developed project. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [THIRD_PARTY.md](THIRD_PARTY.md).
