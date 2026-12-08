@@ -27,6 +27,9 @@ LOG_DIRECTORY = Path.home() / "ConnectSetup" / "logs"
 
 
 def adb_executable():
+    bundled = BASE / "vendor/platform-tools/adb.exe"
+    if bundled.is_file():
+        return str(bundled)
     if ADB_LOCAL.is_file():
         return str(ADB_LOCAL)
     executable = shutil.which("adb")

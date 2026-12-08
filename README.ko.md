@@ -23,13 +23,7 @@
 
 ## 시작하기
 
-Python 3.10 이상(Tkinter 포함)과 Android Platform-Tools를 설치하고 `adb`, `fastboot`를 PATH에 추가합니다.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/setup.ps1
-# 백업·언락용 mtkclient 환경도 준비하려면:
-powershell -ExecutionPolicy Bypass -File scripts/setup.ps1 -WithDeviceTools
-```
+ZIP을 푼 뒤 **Connect.cmd**를 열고 **한 번에 준비**를 누릅니다. Windows 설치 창에 Python, Python 패키지, ADB·Fastboot, WinUSB 상태가 표시됩니다. 누락된 Python과 Platform-Tools는 공식 배포처에서 내려받고 검증 후 설치합니다. 설치가 끝나면 **딸깍툴 열기**를 누르세요. WinUSB는 기기 작업 시작 시 설치합니다.
 
 - **Preview.cmd**: 샘플 데이터로 설치 화면과 오류 처리를 체험합니다.
 - **Connect.cmd**: 실기기 작업 화면을 엽니다.

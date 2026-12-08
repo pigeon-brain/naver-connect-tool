@@ -23,13 +23,7 @@ The interface supports Korean, English and Japanese. Switching languages preserv
 
 ## Getting started
 
-Install Python 3.10+ with Tkinter and Android Platform-Tools. Add `adb` and `fastboot` to PATH.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/setup.ps1
-# Also prepare mtkclient for backup and unlock:
-powershell -ExecutionPolicy Bypass -File scripts/setup.ps1 -WithDeviceTools
-```
+Extract the ZIP and run **Connect.cmd**. The Windows setup window lists Python, its packages, ADB/Fastboot and WinUSB. Choose **한 번에 준비** to download and install missing host tools from the official sources. Once setup finishes, choose **딸깍툴 열기** to open the workbench. WinUSB is prepared when a device workflow starts.
 
 - **Preview.cmd** opens the simulated setup interface.
 - **Connect.cmd** opens the device-operation interface.

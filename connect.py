@@ -178,11 +178,14 @@ def copy_backup(source, destination):
 def fastboot_path(explicit):
     if explicit:
         return str(Path(explicit).resolve(strict=True))
+    bundled = BASE / "vendor/platform-tools/fastboot.exe"
+    if bundled.is_file():
+        return str(bundled)
+    if FASTBOOT_LOCAL.is_file():
+        return str(FASTBOOT_LOCAL)
     executable = shutil.which("fastboot")
     if executable:
         return executable
-    if FASTBOOT_LOCAL.is_file():
-        return str(FASTBOOT_LOCAL)
     raise ValueError("Android Platform-Tools를 설치하거나 --fastboot로 실행 파일을 지정하세요.")
 
 

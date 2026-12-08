@@ -23,13 +23,7 @@ Npay Connectの純正バックアップ、ブートローダーのロック解�
 
 ## 準備
 
-Python 3.10以上（Tkinter付き）とAndroid Platform-Toolsを用意し、`adb`と`fastboot`をPATHに追加します。
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/setup.ps1
-# バックアップ・ロック解除用のmtkclientも準備する場合:
-powershell -ExecutionPolicy Bypass -File scripts/setup.ps1 -WithDeviceTools
-```
+ZIPを展開して **Connect.cmd** を開き、**한 번에 준비** を押します。Windowsの準備画面でPython、Pythonパッケージ、ADB・Fastboot、WinUSBの状態を確認できます。不足しているツールを公式配布元から取得し、検証してインストールします。完了したら **딸깍툴 열기** を押してください。WinUSBは端末作業の開始時に準備します。
 
 - **Preview.cmd**：サンプルデータで画面とエラー処理を試します。
 - **Connect.cmd**：実機操作画面を開きます。
