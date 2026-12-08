@@ -23,7 +23,7 @@
 
 ## 시작하기
 
-ZIP을 푼 뒤 **Connect.cmd**를 열고 **한 번에 준비**를 누릅니다. Windows 설치 창에 Python, Python 패키지, ADB·Fastboot, WinUSB 상태가 표시됩니다. 누락된 Python과 Platform-Tools는 공식 배포처에서 내려받고 검증 후 설치합니다. 설치가 끝나면 **딸깍툴 열기**를 누르세요. WinUSB는 기기 작업 시작 시 설치합니다.
+ZIP을 푼 뒤 **Connect.cmd**로 딸깍툴을 엽니다. 딸깍툴의 **설치 → 한 번에 준비**에서 Python 패키지와 ADB·Fastboot를 같은 창에서 준비할 수 있습니다. Python이 없는 PC는 첫 실행 때 Python 준비가 끝나면 딸깍툴이 자동으로 열립니다. WinUSB는 기기 작업 시작 시 확인합니다.
 
 - **Preview.cmd**: 샘플 데이터로 설치 화면과 오류 처리를 체험합니다.
 - **Connect.cmd**: 실기기 작업 화면을 엽니다.

@@ -23,7 +23,7 @@ Npay Connectの純正バックアップ、ブートローダーのロック解�
 
 ## 準備
 
-ZIPを展開して **Connect.cmd** を開き、**한 번에 준비** を押します。Windowsの準備画面でPython、Pythonパッケージ、ADB・Fastboot、WinUSBの状態を確認できます。不足しているツールを公式配布元から取得し、検証してインストールします。完了したら **딸깍툴 열기** を押してください。WinUSBは端末作業の開始時に準備します。
+ZIPを展開して **Connect.cmd** からツールを起動します。**セットアップ** タブで Python パッケージと ADB・Fastboot を準備できます。Python がない PC では初回起動時に Python を準備し、ツールを自動で開きます。WinUSB は端末操作の開始時に確認します。
 
 - **Preview.cmd**：サンプルデータで画面とエラー処理を試します。
 - **Connect.cmd**：実機操作画面を開きます。

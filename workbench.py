@@ -1,10 +1,13 @@
 """Single window for backup, unlock, Fastboot, GSI installation and Android setup."""
 import json,queue,subprocess,sys,threading,tkinter as tk
+from uuid import uuid4
 from pathlib import Path
 from tkinter import ttk,filedialog,messagebox
 from advanced_i18n import Language
 from setup_gui import SetupWindow
 BASE=Path(__file__).resolve().parent
+SETUP_STEPS=('Python','Python 패키지','Platform-Tools')
+SETUP_STATUS=BASE/'logs/setup-status.json'
 class Workbench:
  def __init__(self,root):
   self.root=root;self.busy=False;self.messages=queue.Queue();self.buttons=[]
@@ -13,6 +16,9 @@ class Workbench:
   tabs=ttk.Notebook(root);tabs.pack(fill='both',expand=True)
   panel=ttk.Frame(tabs,padding=16);android=ttk.Frame(tabs)
   tabs.add(panel);tabs.add(android)
+  self.setup_panel=ttk.Frame(tabs,padding=16)
+  tabs.add(self.setup_panel)
+  language.bind(lambda:tabs.tab(self.setup_panel,text=language.text('설치')))
   language.bind(lambda:tabs.tab(panel,text=language.text('백업 · 언락 · OS')))
   language.bind(lambda:tabs.tab(android,text=language.text('연결 · 앱 설치')))
   self.tabs=tabs
@@ -48,8 +54,98 @@ class Workbench:
   ttk.Label(panel,textvariable=self.status,wraplength=840).grid(row=10,column=0,columnspan=3,sticky='w',pady=8)
   self.output=tk.Text(panel,height=15,state='disabled',wrap='word');self.output.grid(row=11,column=0,columnspan=3,sticky='nsew')
   language.widget(ttk.Label(panel,wraplength=840),'MT6768/6769 커넥트 전용. 통합 백업·언락·OS 경로는 모의 검증 단계이며 실제 복원은 미검증.').grid(row=12,column=0,columnspan=3,sticky='w',pady=6)
+  self.build_setup_panel()
   root.protocol('WM_DELETE_WINDOW',self.close);root.after(100,self.drain)
   # External APKs and their manifest must be selected explicitly.
+ def build_setup_panel(self):
+  panel=self.setup_panel
+  self.setup_tree=ttk.Treeview(panel,columns=('state',),show='tree headings',height=4)
+  self.setup_tree.column('#0',width=530)
+  self.setup_tree.column('state',width=200)
+  self.setup_tree.pack(fill='x')
+  self.setup_state={'status':'waiting','stage':'','detail':''}
+  for name in (*SETUP_STEPS,'WinUSB 드라이버'):
+   self.setup_tree.insert('','end',iid=name)
+  self.setup_detail=tk.StringVar()
+  ttk.Label(panel,textvariable=self.setup_detail,wraplength=800).pack(fill='x',pady=(14,8))
+  self.setup_progress=ttk.Progressbar(panel,mode='indeterminate')
+  self.setup_progress.pack(fill='x',pady=(0,12))
+  button=self.language.widget(ttk.Button(panel,command=self.prepare_host_tools),'한 번에 준비')
+  button.pack(anchor='e')
+  self.buttons.append(button)
+  saved=self.read_setup_status()
+  if saved.get('status')=='ready' and saved.get('stage')=='완료':
+   self.setup_state=saved
+  else:
+   self.tabs.select(panel)
+  self.language.bind(self.translate_setup)
+
+ def read_setup_status(self):
+  try:
+   saved=json.loads(SETUP_STATUS.read_text(encoding='utf-8'))
+   return saved if isinstance(saved,dict) else {}
+  except (OSError,ValueError):
+   return {}
+
+ def translate_setup(self):
+  t=self.language.text
+  self.setup_tree.heading('#0',text=t('도구'))
+  self.setup_tree.heading('state',text=t('상태'))
+  stage=self.setup_state['stage']
+  status=self.setup_state['status']
+  for index,name in enumerate(SETUP_STEPS):
+   state='대기'
+   if status=='ready':
+    state='준비됨'
+   elif stage in SETUP_STEPS:
+    active=SETUP_STEPS.index(stage)
+    if index<active:state='준비됨'
+    elif index==active:state='실패' if status=='failed' else '준비 중'
+   self.setup_tree.item(name,text=t(name),values=(t(state),))
+  self.setup_tree.item('WinUSB 드라이버',text=t('WinUSB 드라이버'),values=(t('기기 작업 시 확인'),))
+  self.setup_detail.set(t(self.setup_state['detail'] or '한 번에 준비를 누르면 필요한 도구를 확인하고 설치합니다.'))
+
+ def prepare_host_tools(self):
+  if self.busy or self.android.active:return
+  self.busy=True
+  self.language.sync()
+  for button in self.buttons+self.android.buttons:button.state(['disabled'])
+  self.setup_state={'status':'running','stage':'Python','detail':'필수 도구를 확인하는 중입니다.'}
+  self.translate_setup()
+  self.setup_progress.start(12)
+  def worker():
+   previous=self.read_setup_status()
+   command=['powershell.exe','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass',
+            '-File',str(BASE/'scripts/bootstrap.ps1')]
+   log=SETUP_STATUS.parent/('tools-'+uuid4().hex+'.log')
+   try:
+    log.parent.mkdir(exist_ok=True)
+    with log.open('xb') as output:
+     with subprocess.Popen(command,stdout=output,stderr=subprocess.STDOUT,cwd=BASE,
+                           creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)) as process:
+      while True:
+       try:
+        process.wait(timeout=.25)
+       except subprocess.TimeoutExpired:
+        latest=self.read_setup_status()
+        if latest and latest!=previous:
+         self.messages.put(('setup_status',latest))
+         previous=latest
+        continue
+       break
+      final=self.read_setup_status()
+      if process.returncode==0 and final.get('status')=='ready' and final.get('stage')=='완료':
+       self.messages.put(('setup_status',final))
+      elif final.get('status')=='failed':
+       self.messages.put(('setup_status',final))
+      else:
+       raise RuntimeError(self.language.text('설치 로그를 확인하세요. {path}',path=log))
+   except (OSError,RuntimeError) as exc:
+    self.messages.put(('setup_status',{'status':'failed','stage':'Python','detail':str(exc)}))
+   finally:
+    self.messages.put(('setup_complete',))
+  threading.Thread(target=worker,daemon=True).start()
+
  def set_status(self,source,**values):
   self.status_message=(source,values)
   self.translate_status()
@@ -149,6 +245,13 @@ class Workbench:
  def drain(self):
   while not self.messages.empty():
    line=self.messages.get()
+   if isinstance(line,tuple) and line[0]=='setup_status':
+    self.setup_state=line[1]
+    self.translate_setup()
+    continue
+   if line==('setup_complete',):
+    self.setup_progress.stop()
+    line=None
    if isinstance(line,tuple) and line[0]=='checks':
     self.check_tree.delete(*self.check_tree.get_children())
     self.checks=line[1]

@@ -1,6 +1,18 @@
 """English and Japanese translations keyed by the original Korean text."""
 
 TRANSLATIONS = {
+    '설치': ('Setup', 'セットアップ'),
+    '도구': ('Tool', 'ツール'),
+    'Python 패키지': ('Python packages', 'Python パッケージ'),
+    '한 번에 준비': ('Prepare tools', '必要なツールを準備'),
+    '대기': ('Waiting', '待機'),
+    '준비 중': ('Preparing', '準備中'),
+    '준비됨': ('Ready', '準備済み'),
+    'WinUSB 드라이버': ('WinUSB driver', 'WinUSB ドライバー'),
+    '기기 작업 시 확인': ('Checked before device operations', '端末操作の前に確認'),
+    '한 번에 준비를 누르면 필요한 도구를 확인하고 설치합니다.': ('Prepare tools checks and installs missing components.', '必要なツールを確認し、不足分をインストールします。'),
+    '필수 도구를 확인하는 중입니다.': ('Checking required tools.', '必要なツールを確認しています。'),
+    'Python, ADB, Fastboot 준비 완료': ('Python, ADB and Fastboot are ready.', 'Python、ADB、Fastboot の準備ができました。'),
     "실제 기기 작업": ("Device operations", "実機の操作"),
     "안내": ("Info", "情報"),
     "언어": (

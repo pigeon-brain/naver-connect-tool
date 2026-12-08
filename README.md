@@ -23,7 +23,7 @@ The interface supports Korean, English and Japanese. Switching languages preserv
 
 ## Getting started
 
-Extract the ZIP and run **Connect.cmd**. The Windows setup window lists Python, its packages, ADB/Fastboot and WinUSB. Choose **한 번에 준비** to download and install missing host tools from the official sources. Once setup finishes, choose **딸깍툴 열기** to open the workbench. WinUSB is prepared when a device workflow starts.
+Extract the ZIP and run **Connect.cmd**. In the workbench, open the **Setup** tab and choose **Prepare tools** to install missing Python packages and ADB/Fastboot. On a PC without Python, the launcher prepares Python on first launch and opens the workbench automatically. WinUSB is checked when a device workflow starts.
 
 - **Preview.cmd** opens the simulated setup interface.
 - **Connect.cmd** opens the device-operation interface.

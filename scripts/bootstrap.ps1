@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
 [CmdletBinding()]
-param([string]$StatusFilePath)
+param([string]$StatusFilePath,[switch]$FindGuiPython,[switch]$PythonOnly)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -201,6 +201,14 @@ function Install-PlatformTools {
     Move-Item -LiteralPath $candidate -Destination $platformTools
 }
 
+if ($FindGuiPython) {
+    $probe = 'import sys, tkinter, pip; assert sys.version_info >= (3, 10)'
+    if (Test-Executable $venvPython @('-I', '-c', $probe)) { Write-Output $venvPython; exit 0 }
+    $python = Find-UsablePython
+    if ($python) { Write-Output $python; exit 0 }
+    exit 2
+}
+
 try {
     [void][IO.Directory]::CreateDirectory($logs)
     try {
@@ -231,6 +239,11 @@ try {
         if (!(Test-Executable $venvPython @('-I', '-c', $venvProbe))) {
             throw '새 Python 가상 환경을 실행할 수 없습니다.'
         }
+    }
+
+    if ($PythonOnly) {
+        Write-Status 'ready' 'Python 환경 준비 완료'
+        return
     }
 
     $stage = 'Python 패키지'

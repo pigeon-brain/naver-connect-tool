@@ -1,9 +1,30 @@
 ﻿#Requires -Version 5.1
 param([switch]$Cli,[switch]$SmokeTest)
 $ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
+$bootstrap=Join-Path $PSScriptRoot 'bootstrap.ps1'
+$venv=Join-Path $root '.venv\Scripts\python.exe'
+function Open-Workbench {
+ $python=Join-Path $root '.venv\Scripts\pythonw.exe'
+ $entry=Join-Path $root 'workbench.py'
+ Start-Process -FilePath $python -ArgumentList @('-X','utf8',('"'+$entry+'"')) -WorkingDirectory $root
+}
+
+if(!$SmokeTest -and !$Cli){
+ $available=& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $bootstrap -FindGuiPython
+ if($LASTEXITCODE -eq 0 -and $available){
+  if($available -ne $venv){
+   & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $bootstrap -PythonOnly
+  }
+  if($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path $root '.venv\Scripts\pythonw.exe'))){
+   Open-Workbench
+   exit 0
+  }
+ }
+}
+
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
-$root=Split-Path -Parent $PSScriptRoot
 $logs=Join-Path $root 'logs'
 $script:pending=$null
 $script:runStatus=$null
@@ -63,7 +84,7 @@ function Set-Stage([string]$Name,[string]$Message) {
  $names=@('Python','Python 패키지','Platform-Tools')
  $index=[Array]::IndexOf($names,$Name)
  if($index -lt 0){return}
- for($row=0;$row -lt $names.Count;$row++){
+ for($row=0;$row -lt [Math]::Min($names.Count,$list.Items.Count);$row++){
   $list.Items[$row].SubItems[1].Text=if($row -lt $index){'준비됨'}elseif($row -eq $index){'준비 중'}else{'대기'}
  }
 }
@@ -88,6 +109,16 @@ $timer.Add_Tick({
  $progress.Style='Continuous'
  $primary.Enabled=$true
  if($exitCode -eq 0){
+  if(!$Cli){
+   try {
+    Open-Workbench
+    $form.Close()
+   } catch {
+    $status.Text=$_.Exception.Message
+    $primary.Text='다시 시도'
+   }
+   return
+  }
   $script:prepared=$true
   foreach($row in 0..2){$list.Items[$row].SubItems[1].Text='준비됨'}
   $progress.Value=100
@@ -95,7 +126,7 @@ $timer.Add_Tick({
   $primary.Text='딸깍툴 열기'
  } else {
   if(!$script:reported){$status.Text='설치를 시작하지 못했습니다. 설치 로그를 확인하세요.'}
-  foreach($row in 0..2){
+  for($row=0;$row -lt [Math]::Min(3,$list.Items.Count);$row++){
    if($list.Items[$row].SubItems[1].Text -eq '준비 중'){$list.Items[$row].SubItems[1].Text='실패'}
   }
   $primary.Text='다시 시도'
@@ -118,9 +149,9 @@ $primary.Add_Click({
   $script:reported=$false
   $errorLog=Join-Path $logs ($runId+'-error.log')
   $outputLog=Join-Path $logs ($runId+'.log')
-  $setup=Join-Path $PSScriptRoot 'bootstrap.ps1'
-  $arguments=@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',('"'+$setup+'"'),
+  $arguments=@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',('"'+$bootstrap+'"'),
                '-StatusFilePath',('"'+$script:runStatus+'"'))
+  if(!$Cli){$arguments+='-PythonOnly'}
   $processOptions=@{FilePath='powershell.exe';ArgumentList=$arguments;WindowStyle='Hidden';
                     WorkingDirectory=$root;RedirectStandardOutput=$outputLog;RedirectStandardError=$errorLog;PassThru=$true}
   $script:pending=Start-Process @processOptions
@@ -147,6 +178,11 @@ try {
   if($list.Items[1].SubItems[1].Text -ne '준비됨' -or $list.Items[2].SubItems[1].Text -ne '준비 중'){throw 'Installer progress display failed.'}
   Write-Host 'Installer window controls and progress passed.'
  }else{
+  if(!$Cli){
+   while($list.Items.Count -gt 1){$list.Items.RemoveAt(1)}
+   $status.Text='프로그램 실행에 필요한 Python을 준비합니다.'
+   $form.Add_Shown({$primary.PerformClick()})
+  }
   [void]$form.ShowDialog()
  }
 } finally {
