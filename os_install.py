@@ -4,6 +4,8 @@ from pathlib import Path
 from connect import fastboot_path,load_stock_records,verify_entries,getvar,list_fastboot
 IMAGE_HASH='ad4d00d5b865c35964033c7ac8aaf e74c67a1921b7fcd3f9491df643ac17fd8f'.replace(' ','')
 IMAGE_SIZE=2623557632
+STOCK_SYSTEM_A_SIZE=1679482880
+STOCK_SUPER_SIZE=9663676416
 
 def sha(path):
  h=hashlib.sha256()
@@ -50,8 +52,15 @@ def run_install(args):
    save('entering-fastbootd');run('reboot','fastboot',timeout=120);wait_mode('yes')
   elif mode!='yes':raise ValueError('Unknown boot mode')
   connected();require('unlocked','yes');require('current-slot','a');require('is-userspace','yes');require('snapshot-update-status','none');require('is-logical:system_a','yes')
-  if int(getvar(fb,args.serial,'partition-size:system_a'),16)!=1679482880:raise ValueError('Not the verified original system_a size; automatic resume forbidden')
-  if int(getvar(fb,args.serial,'partition-size:super'),16)!=9663676416:raise ValueError('Unexpected super size')
+  for partition,expected in (('system_a',STOCK_SYSTEM_A_SIZE),('super',STOCK_SUPER_SIZE)):
+   value=getvar(fb,args.serial,'partition-size:'+partition)
+   try:
+    actual=int(value,16)
+   except (TypeError,ValueError):
+    raise ValueError(f'{partition}: Fastboot에서 크기를 읽지 못해 중단했습니다.') from None
+   state['partition_size_'+partition]=actual
+   if actual!=expected:
+    raise ValueError(f'{partition} 크기 불일치. 확인된 순정 {expected:,}바이트, 현재 {actual:,}바이트, 차이 {actual-expected:+,}바이트. 리사이즈와 이미지 쓰기를 시작하지 않았습니다.')
   save('resizing-system');run('resize-logical-partition','system_a',str(IMAGE_SIZE))
   if int(getvar(fb,args.serial,'partition-size:system_a'),16)!=IMAGE_SIZE:raise RuntimeError('Resize readback mismatch')
   save('flashing-system');run('-S','128M','flash','system_a',str(image),timeout=1800)
