@@ -74,7 +74,16 @@ def inspect(data,action,install_os=False):
   except (OSError,RuntimeError,subprocess.TimeoutExpired):add('현재 Fastboot 연결',False,'Fastboot 조회에 실패했습니다. USB와 해당 모드 드라이버를 확인하세요.')
  if action=='os' or install_os:
   image=Path(data.get('image',''));vbmeta=Path(data.get('vbmeta',''))
-  add('GSI 이미지',image.is_file() and image.stat().st_size==2623557632,'검증된 LineageOS-22.2-20260105-VANILLA-EXT4-GSI.img를 선택하세요. 실행 전 SHA-256을 확인합니다.')
+  from os_install import IMAGE_SIZE, read_custom_image_size
+  if data.get('custom_image'):
+   try:
+    size=read_custom_image_size(image)
+    add('GSI 이미지',True,f'EXT4 이미지 · 설치 크기 {size:,}바이트')
+   except (OSError,ValueError) as error:
+    add('GSI 이미지',False,str(error))
+  else:
+   valid=image.is_file() and image.stat().st_size==IMAGE_SIZE
+   add('GSI 이미지',valid,'검증된 LineageOS를 다운로드하거나 다른 Android GSI를 선택하세요.')
   add('순정 vbmeta_a',vbmeta.is_file() and vbmeta.stat().st_size==8388608,'같은 기기에서 백업한 8MiB vbmeta_a를 선택하세요.')
  if action in ('all','unlock','fastboot','os') and sys.platform=='win32':
   try:

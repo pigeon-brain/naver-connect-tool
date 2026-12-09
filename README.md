@@ -56,6 +56,8 @@ The installer checks the current `super` size against the stock backup. When `sy
 
 The supported image is `LineageOS-22.2-20260105-VANILLA-EXT4-GSI.img` (2,623,557,632 bytes) from [MisterZtr's LineageOS GSI](https://github.com/MisterZtr/LineageOS_gsi/releases/tag/v2026.01.05-lineage22.2). Its SHA-256 must match the tool's allowlist.
 
+Choose **Download LineageOS** to download, hash-check, extract and select the tested preset. To use your own image, enable **Custom GSI** and select an ARM64 A/B Android EXT4 `.img` file. Both raw and Android-sparse EXT4 are supported. The installer uses the expanded size. Boot and hardware compatibility of other GSIs require device testing. Recovery ZIPs, complete firmware packages and standalone Linux images require a different installation method.
+
 ## ADB and app installation
 
 Use ADB discovery to find connection and pairing addresses, enter the six-digit wireless-debugging code, and pair. Select the intended device when several are connected.

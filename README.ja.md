@@ -54,6 +54,8 @@ FastbootにはAndroidのデバイスインターフェースGUIDが必要です�
 
 対応イメージは[MisterZtrのLineageOS GSI](https://github.com/MisterZtr/LineageOS_gsi/releases/tag/v2026.01.05-lineage22.2)の`LineageOS-22.2-20260105-VANILLA-EXT4-GSI.img`（2,623,557,632バイト）です。登録済みSHA-256と一致するファイルを使用します。
 
+**LineageOS をダウンロード**で検証済みのプリセットを取得し、ハッシュ検証して選択します。手元のイメージは **別の GSI** を選び、ARM64 A/B 用の Android EXT4 `.img` を指定します。raw と Android sparse に対応し、展開後のサイズで必要容量を計算します。別の GSI の起動とハードウェア互換性は実機での確認が必要です。
+
 ## ADB接続とアプリ導入
 
 ADB検索で接続先・ペアリング先・シリアルを確認し、無線デバッグの6桁コードを入力して接続します。複数端末がある場合は対象を選択します。

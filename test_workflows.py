@@ -1,10 +1,23 @@
-import ast,contextlib,io,json,tempfile,unittest
+import ast,contextlib,io,json,struct,tempfile,unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 import connect
 import os_install
 import preflight
+def raw_ext4(block_count=1):
+ image=bytearray(4096)
+ struct.pack_into('<I',image,1028,block_count)
+ struct.pack_into('<I',image,1048,2)
+ image[1080:1082]=b'\x53\xef'
+ return bytes(image)
+
+def sparse_ext4():
+ header=struct.pack('<I4H4I',0xED26FF3A,1,0,28,12,4096,3,2,0)
+ raw=struct.pack('<HHII',0xCAC1,0,1,4108)+raw_ext4(3)
+ skip=struct.pack('<HHII',0xCAC3,0,2,12)
+ return header+raw+skip
+
 class GuardTests(unittest.TestCase):
  def test_sector_guard(self):
   source=Path(__file__).with_name('mtk_unlock.py').read_text(encoding='utf-8-sig')
@@ -18,19 +31,20 @@ class GuardTests(unittest.TestCase):
   with self.assertRaises(RuntimeError):guard(**valid)
   for k,v in [('addr',0),('length',8388608),('parttype','rpmb'),('filename','bad.bin'),('wdata',b'bad')]:
    with self.subTest(k=k),self.assertRaises(RuntimeError):scope['factory']()(**dict(valid,**{k:v}))
- def install_case(self,fail=False,wrong_hash=False,system_size=2048,resize_denied=False,resize_readback=4096,bad_super=False):
+ def install_case(self,fail=False,wrong_hash=False,system_size=2048,resize_denied=False,resize_readback=4096,bad_super=False,custom=False):
   with tempfile.TemporaryDirectory() as directory:
-   root=Path(directory);(root/'user.bin').write_bytes(b'V'*512);(root/'vbmeta.bin').write_bytes(b'V'*512);(root/'system.img').write_bytes(b'S'*4096)
+   expected_size=12288 if custom else 4096
+   root=Path(directory);(root/'user.bin').write_bytes(b'V'*512);(root/'vbmeta.bin').write_bytes(b'V'*512);(root/'system.img').write_bytes(sparse_ext4() if custom else b'S'*4096)
    (root/'session-status.json').write_text(json.dumps({'partitions':[{'name':'vbmeta_a','sector':0,'sectors':1},{'name':'super','sector':8,'sectors':18874368}]}))
-   args=SimpleNamespace(backup_dir=root,image=root/'system.img',vbmeta=root/'vbmeta.bin',erase_userdata=True,serial='TEST',fastboot=None)
+   args=SimpleNamespace(backup_dir=root,image=root/'system.img',vbmeta=root/'vbmeta.bin',erase_userdata=True,serial='TEST',fastboot=None,custom_image=custom)
    calls=[];mode=['yes'];size=[hex(system_size)]
    def variable(fb,serial,name):return {'unlocked':'yes','current-slot':'a','is-userspace':mode[0],'snapshot-update-status':'none','is-logical:system_a':'yes','partition-size:system_a':size[0],'partition-size:super':'0x200000000' if bad_super else '0x240000000'}[name]
    def execute(cmd,**kwargs):
     action=cmd[3:];calls.append(action)
     if action[0]=='resize-logical-partition':
-     self.assertEqual(action,['resize-logical-partition','system_a','4096'])
+     self.assertEqual(action,['resize-logical-partition','system_a',str(expected_size)])
      if resize_denied:return SimpleNamespace(returncode=1,stdout='',stderr='Not enough space to resize partition')
-     size[0]=hex(resize_readback)
+     size[0]=hex(expected_size if resize_readback==4096 else resize_readback)
     if action==['reboot','bootloader']:mode[0]='no'
     failed=fail and 'system_a' in action and 'flash' in action
     return SimpleNamespace(returncode=1 if failed else 0,stdout='',stderr='FAIL' if failed else 'OKAY')
@@ -49,6 +63,18 @@ class GuardTests(unittest.TestCase):
   calls=self.install_case();self.assertEqual([c[0] for c in calls],['resize-logical-partition','-S','format:f2fs','reboot','--disable-verity','reboot'])
  def test_flash_failure_stops_format(self):self.assertFalse(any(c[0]=='format:f2fs' for c in self.install_case(fail=True)))
  def test_bad_hash_no_device_calls(self):self.assertEqual(self.install_case(wrong_hash=True),[])
+ def test_custom_sparse_size_drives_resize(self):
+  self.assertEqual(self.install_case(custom=True)[0],['resize-logical-partition','system_a','12288'])
+ def test_local_ext4_image_formats(self):
+  with tempfile.TemporaryDirectory() as directory:
+   path=Path(directory)/'system.img'
+   for data,size in ((raw_ext4(),4096),(sparse_ext4(),12288)):
+    path.write_bytes(data)
+    self.assertEqual(os_install.read_custom_image_size(path),size)
+   for data in (bytes(4096),sparse_ext4()[:-1],raw_ext4(2),raw_ext4()[:-1]):
+    with self.subTest(size=len(data)):
+     path.write_bytes(data)
+     with self.assertRaises(ValueError):os_install.read_custom_image_size(path)
  def test_smaller_system_partition_can_be_grown(self):
   calls=self.install_case(system_size=1536)
   self.assertEqual([c[0] for c in calls[:2]],['resize-logical-partition','-S'])

@@ -1,6 +1,11 @@
 """English and Japanese translations keyed by the original Korean text."""
 
 TRANSLATIONS = {
+    'Android GSI 이미지': ('Android GSI image', 'Android GSI イメージ'),
+    '다른 GSI': ('Custom GSI', '別の GSI'),
+    'LineageOS 다운로드': ('Download LineageOS', 'LineageOS をダウンロード'),
+    'LineageOS 준비됨': ('LineageOS is ready', 'LineageOS を準備済み'),
+    'ARM64 A/B용 Android EXT4 GSI인지 확인하세요. 이 이미지의 부팅과 하드웨어 호환성은 아직 확인되지 않았습니다.': ('Confirm that the file is an ARM64 A/B Android EXT4 GSI. Boot and hardware support are unverified for this image.', 'ARM64 A/B 用の Android EXT4 GSI を選んでください。このイメージの起動とハードウェア互換性は未確認です。'),
     '설치': ('Setup', 'セットアップ'),
     '도구': ('Tool', 'ツール'),
     'Python 패키지': ('Python packages', 'Python パッケージ'),

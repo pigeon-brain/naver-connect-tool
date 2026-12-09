@@ -1,4 +1,5 @@
 """Single window for backup, unlock, Fastboot, GSI installation and Android setup."""
+import importlib.util
 import json,queue,subprocess,sys,threading,tkinter as tk
 from uuid import uuid4
 from pathlib import Path
@@ -39,21 +40,26 @@ class Workbench:
   language.bind(lambda:root.title(language.text('네이버 커넥트 도구')))
   panel.columnconfigure(1,weight=1);panel.rowconfigure(11,weight=1)
   self.vars={}
-  for row,(key,label) in enumerate([('backup','백업 폴더'),('serial','기기 시리얼'),('image','LineageOS 이미지'),('vbmeta','순정 vbmeta_a')]):
+  for row,(key,label) in enumerate([('backup','백업 폴더'),('serial','기기 시리얼'),('image','Android GSI 이미지'),('vbmeta','순정 vbmeta_a')]):
    v=self.vars[key]=tk.StringVar();language.widget(ttk.Label(panel),label).grid(row=row,column=0,sticky='w',pady=5)
    ttk.Entry(panel,textvariable=v).grid(row=row,column=1,sticky='ew')
    if key!='serial':language.widget(ttk.Button(panel,command=lambda k=key:self.choose(k)),'선택').grid(row=row,column=2,padx=6)
+  self.custom_image=tk.BooleanVar(value=False)
+  language.widget(ttk.Checkbutton(panel,variable=self.custom_image),'다른 GSI').grid(row=2,column=3,padx=5)
+  download=language.widget(ttk.Button(panel,command=self.prepare_lineage),'LineageOS 다운로드')
+  download.grid(row=2,column=4,padx=(4,0))
+  self.buttons.append(download)
   self.install_os=tk.BooleanVar(value=False)
   language.widget(ttk.Checkbutton(panel,variable=self.install_os),'언락 후 OS 설치 포함 — 사용자 데이터 삭제').grid(row=4,column=0,columnspan=2,sticky='w',pady=8)
   b=language.widget(ttk.Button(panel,command=lambda:self.check('all')),'설정 검사');b.grid(row=4,column=2);self.buttons.append(b)
   for row,label,action in [(5,'백업부터 순서대로 실행','all'),(6,'기존 백업 검증','verify'),(7,'기존 백업으로 언락부터 진행','unlock'),(8,'Fastboot 진입','fastboot'),(9,'현재 Fastboot에서 OS 설치','os')]:
-   b=language.widget(ttk.Button(panel,command=lambda a=action:self.start(a)),label);b.grid(row=row,column=0,columnspan=3,sticky='ew',pady=3);self.buttons.append(b)
+   b=language.widget(ttk.Button(panel,command=lambda a=action:self.start(a)),label);b.grid(row=row,column=0,columnspan=5,sticky='ew',pady=3);self.buttons.append(b)
   self.status=tk.StringVar()
   self.status_message=('대기 중',{})
   language.bind(self.translate_status)
-  ttk.Label(panel,textvariable=self.status,wraplength=840).grid(row=10,column=0,columnspan=3,sticky='w',pady=8)
-  self.output=tk.Text(panel,height=15,state='disabled',wrap='word');self.output.grid(row=11,column=0,columnspan=3,sticky='nsew')
-  language.widget(ttk.Label(panel,wraplength=840),'MT6768/6769 커넥트 전용. 통합 백업·언락·OS 경로는 모의 검증 단계이며 실제 복원은 미검증.').grid(row=12,column=0,columnspan=3,sticky='w',pady=6)
+  ttk.Label(panel,textvariable=self.status,wraplength=840).grid(row=10,column=0,columnspan=5,sticky='w',pady=8)
+  self.output=tk.Text(panel,height=15,state='disabled',wrap='word');self.output.grid(row=11,column=0,columnspan=5,sticky='nsew')
+  language.widget(ttk.Label(panel,wraplength=840),'MT6768/6769 커넥트 전용. 통합 백업·언락·OS 경로는 모의 검증 단계이며 실제 복원은 미검증.').grid(row=12,column=0,columnspan=5,sticky='w',pady=6)
   self.build_setup_panel()
   root.protocol('WM_DELETE_WINDOW',self.close);root.after(100,self.drain)
   # External APKs and their manifest must be selected explicitly.
@@ -146,6 +152,32 @@ class Workbench:
     self.messages.put(('setup_complete',))
   threading.Thread(target=worker,daemon=True).start()
 
+ def prepare_lineage(self):
+  if self.busy or self.android.active:return
+  self.busy=True
+  self.language.sync()
+  for button in self.buttons+self.android.buttons:button.state(['disabled'])
+  self.set_status('LineageOS 다운로드')
+  def worker():
+   try:
+    from image_download import prepare_image
+    if importlib.util.find_spec('py7zr') is None:
+     command=['powershell.exe','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass',
+              '-File',str(BASE/'scripts/bootstrap.ps1')]
+     with subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,
+                           encoding='utf-8-sig',errors='replace',cwd=BASE,
+                           creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)) as process:
+      for line in process.stdout:self.messages.put(line.rstrip())
+      if process.wait():raise RuntimeError('압축 해제 도구 설치에 실패했습니다.')
+     importlib.invalidate_caches()
+    path=prepare_image(self.messages.put)
+    self.messages.put(('lineage_image',str(path)))
+   except Exception as error:
+    self.messages.put(('message','실패 ({detail})',{'detail':str(error)}))
+   finally:
+    self.messages.put(None)
+  threading.Thread(target=worker,daemon=True).start()
+
  def set_status(self,source,**values):
   self.status_message=(source,values)
   self.translate_status()
@@ -166,7 +198,7 @@ class Workbench:
     self.language.text('정상' if c['ok'] else '필요'),self.language.check_detail(c['detail'])))
   self.update_check_detail()
  def choose(self,key):
-  value=filedialog.askdirectory(parent=self.root,title=self.language.text('백업 폴더'),mustexist=False) if key=='backup' else filedialog.askopenfilename(parent=self.root,title=self.language.text('파일 선택'))
+  value=filedialog.askdirectory(parent=self.root,title=self.language.text('백업 폴더'),mustexist=False) if key=='backup' else filedialog.askopenfilename(parent=self.root,title=self.language.text('파일 선택'),filetypes=[('Android image','*.img')] if key=='image' else [('All files','*')])
   if value:self.vars[key].set(value)
  def close(self):
   if self.busy or self.android.active:messagebox.showwarning(self.language.text('작업 진행 중'),self.language.text('현재 작업이 끝난 뒤 창을 닫아주세요.'),parent=self.root);return
@@ -179,6 +211,7 @@ class Workbench:
  def check(self,action):
   if self.busy or self.android.active:return
   data={k:v.get().strip() for k,v in self.vars.items()};install=self.install_os.get()
+  data['custom_image']=self.custom_image.get()
   self.busy=True
   self.language.sync()
   self.set_status('작업 진행 중')
@@ -193,6 +226,7 @@ class Workbench:
  def start(self,action):
   if self.busy or self.android.active:return
   data={k:v.get().strip() for k,v in self.vars.items()};install=self.install_os.get()
+  data['custom_image']=self.custom_image.get()
   if action!='fastboot' and not data['backup']:self.check(action);return
   if action in ('all','unlock','fastboot','os') and not data['serial']:self.check(action);return
   if (action=='os' or install) and not all(data[k] for k in ('image','vbmeta')):self.check(action);return
@@ -200,6 +234,8 @@ class Workbench:
   if action in ('all','unlock','os'):
    msg=self.language.text('본인 소유의 네이버 커넥트 한 대만 연결했는지 확인하세요. 백업 검증 실패 시 쓰기는 중지됩니다.')
    if action=='os' or install:msg+='\n'+self.language.text('OS 설치는 사용자 데이터를 삭제합니다. 선택한 백업이 이 기기의 순정 백업이어야 합니다.')
+   if (action=='os' or install) and data['custom_image']:
+    msg+='\n'+self.language.text('ARM64 A/B용 Android EXT4 GSI인지 확인하세요. 이 이미지의 부팅과 하드웨어 호환성은 아직 확인되지 않았습니다.')
    if not messagebox.askokcancel(self.language.text('작업 확인'),msg,parent=self.root):return
   self.busy=True
   self.language.sync()
@@ -217,7 +253,10 @@ class Workbench:
     if action=='all':jobs.append(('mtk_backup.py',['--run','--backup-dir',data['backup']]))
     if action in ('all','unlock'):jobs.append(('mtk_unlock.py',['--execute','--wait-for-cycle','--backup-dir',data['backup']]))
     if action in ('all','unlock','fastboot'):jobs.append(('connect.py',['enter-fastboot','--serial',data['serial'],'--timeout','43200']))
-    if action=='os' or (install and action in ('all','unlock')):jobs.append(('os_install.py',['--serial',data['serial'],'--backup-dir',data['backup'],'--image',data['image'],'--vbmeta',data['vbmeta'],'--erase-userdata']))
+    if action=='os' or (install and action in ('all','unlock')):
+     arguments=['--serial',data['serial'],'--backup-dir',data['backup'],'--image',data['image'],'--vbmeta',data['vbmeta'],'--erase-userdata']
+     if data['custom_image']:arguments.append('--custom-image')
+     jobs.append(('os_install.py',arguments))
     logs=BASE/'logs';logs.mkdir(exist_ok=True)
     import datetime
     with (logs/(datetime.datetime.now().strftime('%Y%m%d-%H%M%S')+'-workflow.log')).open('x',encoding='utf-8') as log:
@@ -245,6 +284,11 @@ class Workbench:
  def drain(self):
   while not self.messages.empty():
    line=self.messages.get()
+   if isinstance(line,tuple) and line[0]=='lineage_image':
+    self.vars['image'].set(line[1])
+    self.custom_image.set(False)
+    self.set_status('LineageOS 준비됨')
+    continue
    if isinstance(line,tuple) and line[0]=='setup_status':
     self.setup_state=line[1]
     self.translate_setup()
