@@ -81,7 +81,8 @@ class Workbench:
   button.pack(anchor='e')
   self.buttons.append(button)
   saved=self.read_setup_status()
-  if saved.get('status')=='ready' and saved.get('stage')=='완료':
+  if saved.get('status')=='ready' and saved.get('stage')=='완료' and all(
+    importlib.util.find_spec(name) for name in ('usb','libusb_package','py7zr')):
    self.setup_state=saved
   else:
    self.tabs.select(panel)

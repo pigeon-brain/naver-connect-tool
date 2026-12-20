@@ -344,10 +344,17 @@ def enter_fastboot(executable, serial, libusb, timeout):
     import usb.util
 
     dll = libusb or (LIBUSB_LOCAL if LIBUSB_LOCAL.is_file() else None)
-    backend = (usb.backend.libusb1.get_backend(find_library=lambda _: str(dll.resolve(strict=True)))
-               if dll else usb.backend.libusb1.get_backend())
+    if dll:
+        backend = usb.backend.libusb1.get_backend(find_library=lambda _: str(dll.resolve(strict=True)))
+    else:
+        try:
+            import libusb_package
+        except ImportError:
+            backend = usb.backend.libusb1.get_backend()
+        else:
+            backend = libusb_package.get_libusb1_backend()
     if backend is None:
-        raise RuntimeError("libusb를 찾을 수 없습니다. --libusb로 DLL을 지정하세요.")
+        raise RuntimeError("libusb를 찾을 수 없습니다. 설치 탭에서 한 번에 준비를 실행하세요.")
     progress(f"네이버 커넥트 Preloader 연결 대기 중 ({timeout}초, 취소 Ctrl+C)")
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:

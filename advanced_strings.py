@@ -1,6 +1,8 @@
 """English and Japanese translations keyed by the original Korean text."""
 
 TRANSLATIONS = {
+    'PyUSB, libusb, py7zr 설치 중': ('Installing PyUSB, libusb and py7zr', 'PyUSB、libusb、py7zr をインストール中'),
+    'Python 패키지 복구 중': ('Repairing Python packages', 'Python パッケージを修復中'),
     '연결 도구 대기 중. USB를 먼저 연결하고 전원을 켜세요.': ('Waiting for connection. Connect USB first, then turn on the power.', '接続待機中。USB を接続してから電源を入れてください。'),
     'WinUSB 등록 완료 · 현재 미연결': ('WinUSB registered · Device disconnected', 'WinUSB 登録済み・現在未接続'),
     '검사 완료. 준비 상태에서 필요한 항목을 확인하세요.': ('Check complete. Review the required items on the readiness tab.', '確認完了。準備状況で必要な項目を確認してください。'),

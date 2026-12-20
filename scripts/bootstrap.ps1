@@ -250,11 +250,22 @@ try {
     Write-Status 'running' 'Python 패키지 확인 중'
     $requirements = Get-Content -LiteralPath (Join-Path $root 'requirements.txt') -Raw
     $probe = "import importlib.metadata as m, sys; lines=[x.partition('#')[0].strip() for x in sys.argv[1].split(';')]; pins=[x.split('==', 1) for x in lines if x]; assert all(len(p) == 2 and m.version(p[0].strip()) == p[1].strip() for p in pins); import usb"
+    $probe += '; import py7zr, libusb_package; assert libusb_package.get_libusb1_backend() is not None'
     $pinLines = $requirements -replace '\r?\n', ';'
     if (!(Test-Executable $venvPython @('-I', '-c', $probe, $pinLines))) {
-        Invoke-Checked $venvPython @('-I', '-m', 'pip', '--isolated', '--disable-pip-version-check', 'install', '--no-input', '--index-url', 'https://pypi.org/simple', '--only-binary=:all:', '-r', (Join-Path $root 'requirements.txt'))
+        Write-Status 'running' 'PyUSB, libusb, py7zr 설치 중'
+        $pipArgs = @('-I', '-m', 'pip', '--isolated', '--disable-pip-version-check', 'install', '--no-input', '--retries', '4', '--timeout', '45', '--index-url', 'https://pypi.org/simple', '--only-binary=:all:', '-r', (Join-Path $root 'requirements.txt'))
+        try {
+            Invoke-Checked $venvPython $pipArgs
+            if (!(Test-Executable $venvPython @('-I', '-c', $probe, $pinLines))) {
+                Write-Status 'running' 'Python 패키지 복구 중'
+                Invoke-Checked $venvPython ($pipArgs + @('--force-reinstall','--no-cache-dir'))
+            }
+        } catch {
+            throw 'Python 패키지 설치 실패. 인터넷 연결과 logs 폴더의 tools 로그를 확인하세요.'
+        }
         if (!(Test-Executable $venvPython @('-I', '-c', $probe, $pinLines))) {
-            throw '설치된 Python 패키지 버전을 확인할 수 없습니다.'
+            throw 'PyUSB, libusb 또는 py7zr 로드 실패. Windows와 Python의 아키텍처를 확인하세요.'
         }
     }
 
