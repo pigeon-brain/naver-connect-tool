@@ -96,7 +96,7 @@ def inspect(data,action,install_os=False):
     if state['present']:
      detail='연결된 기기의 WinUSB 드라이버를 확인했습니다.' if state['ok'] else 'USB 장치는 감지됐지만 이 모드의 WinUSB 또는 Android 인터페이스 연결이 올바르지 않습니다.'
     else:
-     detail='WinUSB 패키지 등록됨. 실제 USB 연결 대기 중입니다.' if state['ok'] else 'WinUSB 패키지가 없습니다. 작업을 시작하면 관리자 승인 후 설치합니다.'
+     detail='WinUSB 등록 완료 · 현재 미연결' if state['ok'] else 'WinUSB 패키지가 없습니다. 작업을 시작하면 관리자 승인 후 설치합니다.'
     add('USB '+token,state['ok'],detail)
   except (OSError,ValueError,RuntimeError,subprocess.TimeoutExpired):add('USB 드라이버 조회',False,'Windows 장치 조회에 실패했습니다. 관리자 권한으로 다시 실행하세요.')
  return checks

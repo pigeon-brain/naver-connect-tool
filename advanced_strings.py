@@ -1,6 +1,10 @@
 """English and Japanese translations keyed by the original Korean text."""
 
 TRANSLATIONS = {
+    '연결 도구 대기 중. USB를 먼저 연결하고 전원을 켜세요.': ('Waiting for connection. Connect USB first, then turn on the power.', '接続待機中。USB を接続してから電源を入れてください。'),
+    'WinUSB 등록 완료 · 현재 미연결': ('WinUSB registered · Device disconnected', 'WinUSB 登録済み・現在未接続'),
+    '검사 완료. 준비 상태에서 필요한 항목을 확인하세요.': ('Check complete. Review the required items on the readiness tab.', '確認完了。準備状況で必要な項目を確認してください。'),
+    '설정 검사 통과. ‘백업부터 순서대로 실행’을 누른 뒤 연결 안내를 기다리세요.': ('Setup passed. Click “Run from backup” and wait for connection instructions.', '設定確認に合格しました。「バックアップから順に実行」を押し、接続案内をお待ちください。'),
     'Android GSI 이미지': ('Android GSI image', 'Android GSI イメージ'),
     '다른 GSI': ('Custom GSI', '別の GSI'),
     'LineageOS 다운로드': ('Download LineageOS', 'LineageOS をダウンロード'),

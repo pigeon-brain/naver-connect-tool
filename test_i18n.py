@@ -1,8 +1,33 @@
 import time,tkinter as tk,unittest
+from unittest.mock import patch
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from preflight import Check
 from installer_preview import InstallerPreview,LANGUAGES,blocked
 from locales.preview import TRANSLATIONS
 from workbench import Workbench
 class LanguageTests(unittest.TestCase):
+ def test_check_only_finishes_without_waiting_for_usb(self):
+  r=self.root()
+  try:
+   app=Workbench(r)
+   with TemporaryDirectory() as folder,patch('workbench.BASE',Path(folder)),patch('preflight.inspect') as inspect,patch('workbench.subprocess.Popen') as start:
+    for failed,expected in [(False,'백업부터 순서대로 실행'),(True,'준비 상태')]:
+     inspect.return_value=[Check('대상 시리얼',not failed,'test'),Check('USB 0E8D:201C',True,'driver ready')]
+     app.check('all')
+     deadline=time.monotonic()+3
+     while app.busy and time.monotonic()<deadline:r.update();time.sleep(.005)
+     self.assertFalse(app.busy)
+     self.assertIn(expected,app.status.get())
+     start.assert_not_called()
+    app.messages.put('waiting-for-power-cycle')
+    for line in ('','Hint:','Power off the phone before connecting.','..........'):app.messages.put(line)
+    app.drain()
+    self.assertIn('연결 도구 대기 중',app.status.get())
+    app.messages.put('USB error')
+    app.drain()
+    self.assertEqual(app.status.get(),'USB error')
+  finally:self.cleanup(r)
  def root(self):
   try:r=tk.Tk();r.withdraw();return r
   except tk.TclError as exc:self.skipTest(str(exc))

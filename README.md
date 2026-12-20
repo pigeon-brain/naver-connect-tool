@@ -43,7 +43,7 @@ Fastboot requires the Android device-interface GUID. Launchers prefer `.venv`. S
 ## Backup → unlock → install
 
 1. Choose the target serial and a new backup folder with at least 35GB free. NAS paths are supported.
-2. Run the preparation check and resolve the listed requirements.
+2. Click **Check setup**. “WinUSB registered · Device disconnected” means the driver is ready. USB monitoring starts only after you run the workflow.
 3. Start the backup-first workflow to save and verify the backup.
 4. Reconnect USB and power when the connection tool reports that it is waiting.
 5. The tool matches device identity and stock seccfg, writes the supported V4 512-byte unlock record, then verifies the full 8MiB partition.

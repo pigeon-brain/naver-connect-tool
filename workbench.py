@@ -55,6 +55,7 @@ class Workbench:
   for row,label,action in [(5,'백업부터 순서대로 실행','all'),(6,'기존 백업 검증','verify'),(7,'기존 백업으로 언락부터 진행','unlock'),(8,'Fastboot 진입','fastboot'),(9,'현재 Fastboot에서 OS 설치','os')]:
    b=language.widget(ttk.Button(panel,command=lambda a=action:self.start(a)),label);b.grid(row=row,column=0,columnspan=5,sticky='ew',pady=3);self.buttons.append(b)
   self.status=tk.StringVar()
+  ttk.Label(self.check_panel,textvariable=self.status,wraplength=840).pack(fill='x')
   self.status_message=('대기 중',{})
   language.bind(self.translate_status)
   ttk.Label(panel,textvariable=self.status,wraplength=840).grid(row=10,column=0,columnspan=5,sticky='w',pady=8)
@@ -219,7 +220,13 @@ class Workbench:
   def worker():
    try:
     from preflight import inspect
-    self.show_checks(inspect(data,action,install))
+    checks=inspect(data,action,install)
+    self.show_checks(checks)
+    if any(not c.ok and c.blocking for c in checks):
+     result='검사 완료. 준비 상태에서 필요한 항목을 확인하세요.'
+    else:
+     result='설정 검사 통과. ‘백업부터 순서대로 실행’을 누른 뒤 연결 안내를 기다리세요.'
+    self.messages.put(('message',result,{}))
    except Exception as exc:self.messages.put(('message','검사 실패: {detail}',{'detail':str(exc)}))
    finally:self.messages.put(None)
   threading.Thread(target=worker,daemon=True).start()
@@ -301,7 +308,8 @@ class Workbench:
     self.checks=line[1]
     for c in self.checks:self.check_tree.insert('', 'end')
     self.translate_checks()
-    if any(not c['ok'] for c in line[1]):self.tabs.select(self.check_panel)
+    if any(not c['ok'] and c['blocking'] for c in line[1]):self.tabs.select(self.check_panel)
+    elif self.tabs.select()==str(self.check_panel):self.tabs.select(0)
     continue
    if line is None:
     self.busy=False
@@ -317,8 +325,13 @@ class Workbench:
     state='정상' if c['ok'] else '필요' if c['blocking'] else '안내'
     self.set_status('[{state}] {label} — {detail}',state=state,label=c['label'],detail=c['detail'])
     line=f"[{self.language.text(state)}] {self.language.text(c['label'])} — {self.language.check_detail(c['detail'])}"
-   elif 'waiting-for-power-cycle' in line or 'Preloader 연결 대기' in line or 'Waiting for PreLoader' in line:
+   elif line=='waiting':
+    self.set_status('연결 도구 대기 중. USB를 먼저 연결하고 전원을 켜세요.')
+   elif line=='waiting-for-power-cycle' or 'Preloader 연결 대기' in line or 'Waiting for PreLoader' in line or 'Handshake failed, retrying' in line:
     self.set_status('연결 도구 대기 중. USB와 전원을 분리한 뒤 USB → 전원 순서로 연결하세요.')
+   elif self.status_message[0].startswith('연결 도구 대기 중') and (
+     not line.strip('. ') or line.endswith('Hint:') or line.startswith(('Power off the phone','For brom mode,','For preloader mode,','If it is already connected and on,'))):
+    continue
    else:
     self.set_status(line)
     line=self.language.text(line)

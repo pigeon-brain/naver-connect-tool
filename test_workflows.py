@@ -115,7 +115,8 @@ class GuardTests(unittest.TestCase):
       checks={check.label:check for check in preflight.inspect({'serial':'TEST'},'all')}
      self.assertEqual(checks['USB 0E8D:201C'].ok,expected)
      self.assertTrue(checks['USB 0E8D:2000'].ok)
-     self.assertIn('대기 중',checks['USB 0E8D:2000'].detail)
+     self.assertIn('현재 미연결',checks['USB 0E8D:2000'].detail)
+     self.assertNotIn('대기 중',checks['USB 0E8D:2000'].detail)
  def test_existing_fastboot_does_not_send_a_transition(self):
   with patch.object(connect,'list_fastboot',return_value=['TEST']),patch.object(connect,'report_fastboot') as verify,patch.object(connect,'request_fastboot') as transition:
    connect.enter_fastboot('fastboot','TEST',None,1)
